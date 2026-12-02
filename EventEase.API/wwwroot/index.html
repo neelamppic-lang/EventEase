@@ -51,6 +51,32 @@
             gap: 12px;
         }
 
+        .stats-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+            gap: 12px;
+            margin-top: 10px;
+        }
+
+        .stat-box {
+            border: 1px solid #e2e8f0;
+            background: #f8fafc;
+            border-radius: 8px;
+            padding: 12px;
+        }
+
+        .stat-value {
+            font-size: 22px;
+            font-weight: bold;
+            color: #1e293b;
+            margin-top: 4px;
+        }
+
+        .stat-label {
+            font-size: 12px;
+            color: #475569;
+        }
+
         .event-item, .booking-item {
             border: 1px solid #e2e8f0;
             padding: 12px;
@@ -131,200 +157,255 @@
         <div id="bookingsList"></div>
     </div>
 
+    <div class="card" id="reportsCard">
+        <h3>Reports / Summary</h3>
+        <div class="stats-grid">
+            <div class="stat-box">
+                <div class="stat-label">Total Events</div>
+                <div class="stat-value" id="statTotalEvents">0</div>
+                <div class="stat-label">Published: <span id="statPublishedEvents">0</span></div>
+            </div>
+            <div class="stat-box">
+                <div class="stat-label">Seats Utilization</div>
+                <div class="stat-value" id="statSeatsBooked">0 / 0</div>
+                <div class="stat-label">Total Capacity</div>
+            </div>
+            <div class="stat-box" id="statBookingsBox" style="display:none;">
+                <div class="stat-label">My Bookings</div>
+                <div class="stat-value" id="statTotalBookings">0</div>
+                <div class="stat-label">Confirmed: <span id="statConfirmedBookings">0</span> | Cancelled: <span id="statCancelledBookings">0</span></div>
+            </div>
+        </div>
+    </div>
+
     <script>
-    const API = "";
-    let token = localStorage.getItem("token") || "";
-    let role = localStorage.getItem("role") || "";
+            const API = "";
+            let token = localStorage.getItem("token") || "";
+            let role = localStorage.getItem("role") || "";
+            let eventsCache = [];
+            let bookingsCache = [];
 
-    function showMsg(text, isError = false) {
-      const el = document.getElementById("msg");
-      el.style.display = "block";
-      el.style.background = isError ? "#fee2e2" : "#dcfce7";
-      el.style.color = isError ? "#991b1b" : "#166534";
-      el.textContent = text;
-    }
+            function showMsg(text, isError = false) {
+              const el = document.getElementById("msg");
+              el.style.display = "block";
+              el.style.background = isError ? "#fee2e2" : "#dcfce7";
+              el.style.color = isError ? "#991b1b" : "#166534";
+              el.textContent = text;
+            }
 
-    function headers() {
-      const h = { "Content-Type": "application/json" };
-      if (token) h["Authorization"] = "Bearer " + token;
-      return h;
-    }
+            function headers() {
+              const h = { "Content-Type": "application/json" };
+              if (token) h["Authorization"] = "Bearer " + token;
+              return h;
+            }
 
-    function syncUI() {
-      const loggedIn = !!token;
-      document.getElementById("authCard").style.display = loggedIn ? "none" : "block";
-      document.getElementById("userBar").style.display = loggedIn ? "block" : "none";
-      document.getElementById("bookingsCard").style.display = loggedIn ? "block" : "none";
-      document.getElementById("createEventCard").style.display =
-        (role === "Organiser" || role === "SuperAdmin") ? "block" : "none";
+            function renderReports() {
+              const totalEvents = eventsCache.length;
+              const publishedEvents = eventsCache.filter(e => e.isPublished).length;
+              const totalBooked = eventsCache.reduce((sum, e) => sum + (Number(e.bookedCount) || 0), 0);
+              const totalCapacity = eventsCache.reduce((sum, e) => sum + (Number(e.capacity) || 0), 0);
 
-      if (loggedIn) {
-        document.getElementById("userInfo").textContent =
-          `${localStorage.getItem("fullName")} (${role})`;
-        loadMyBookings();
-      }
-      loadEvents();
-    }
+              document.getElementById("statTotalEvents").textContent = totalEvents;
+              document.getElementById("statPublishedEvents").textContent = publishedEvents;
+              document.getElementById("statSeatsBooked").textContent = `${totalBooked} / ${totalCapacity}`;
 
-    async function login() {
-      const res = await fetch(`${API}/api/auth/login`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          email: document.getElementById("loginEmail").value,
-          password: document.getElementById("loginPassword").value
-        })
-      });
-      if (!res.ok) return showMsg(await res.text(), true);
-      const data = await res.json();
-      saveAuth(data);
-      showMsg("Logged in successfully.");
-    }
+              const bookingsBox = document.getElementById("statBookingsBox");
+              if (token) {
+                bookingsBox.style.display = "block";
+                const totalBookings = bookingsCache.length;
+                const confirmed = bookingsCache.filter(b => b.status === "Confirmed").length;
+                const cancelled = bookingsCache.filter(b => b.status === "Cancelled").length;
 
-    async function register() {
-      const res = await fetch(`${API}/api/auth/register`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          fullName: document.getElementById("regName").value,
-          email: document.getElementById("regEmail").value,
-          password: document.getElementById("regPassword").value,
-          roleName: document.getElementById("regRole").value
-        })
-      });
-      if (!res.ok) return showMsg(await res.text(), true);
-      const data = await res.json();
-      saveAuth(data);
-      showMsg("Registered and logged in.");
-    }
+                document.getElementById("statTotalBookings").textContent = totalBookings;
+                document.getElementById("statConfirmedBookings").textContent = confirmed;
+                document.getElementById("statCancelledBookings").textContent = cancelled;
+              } else {
+                bookingsBox.style.display = "none";
+              }
+            }
 
-    function saveAuth(data) {
-      token = data.token;
-      role = data.role;
-      localStorage.setItem("token", token);
-      localStorage.setItem("role", role);
-      localStorage.setItem("fullName", data.fullName);
-      syncUI();
-    }
+            function syncUI() {
+              const loggedIn = !!token;
+              document.getElementById("authCard").style.display = loggedIn ? "none" : "block";
+              document.getElementById("userBar").style.display = loggedIn ? "block" : "none";
+              document.getElementById("bookingsCard").style.display = loggedIn ? "block" : "none";
+              document.getElementById("createEventCard").style.display =
+                (role === "Organiser" || role === "SuperAdmin") ? "block" : "none";
 
-    function logout() {
-      localStorage.clear();
-      token = "";
-      role = "";
-      syncUI();
-    }
+              if (loggedIn) {
+                document.getElementById("userInfo").textContent =
+                  `${localStorage.getItem("fullName")} (${role})`;
+                loadMyBookings();
+              } else {
+                bookingsCache = [];
+                renderReports();
+              }
+              loadEvents();
+            }
 
-    async function createNewEvent() {
-      const res = await fetch(`${API}/api/events`, {
-        method: "POST",
-        headers: headers(),
-        body: JSON.stringify({
-          title: document.getElementById("evTitle").value,
-          description: document.getElementById("evDesc").value,
-          location: document.getElementById("evLocation").value,
-          eventDate: document.getElementById("evDate").value,
-          capacity: Number(document.getElementById("evCapacity").value)
-        })
-      });
-      if (!res.ok) return showMsg(await res.text(), true);
-      showMsg("Event created.");
-      loadEvents();
-    }
+            async function login() {
+              const res = await fetch(`${API}/api/auth/login`, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                  email: document.getElementById("loginEmail").value,
+                  password: document.getElementById("loginPassword").value
+                })
+              });
+              if (!res.ok) return showMsg(await res.text(), true);
+              const data = await res.json();
+              saveAuth(data);
+              showMsg("Logged in successfully.");
+            }
 
-    async function togglePublish(ev) {
-      const res = await fetch(`${API}/api/events/${ev.id}`, {
-        method: "PUT",
-        headers: headers(),
-        body: JSON.stringify({
-          title: ev.title,
-          description: ev.description,
-          location: ev.location,
-          eventDate: ev.eventDate,
-          capacity: ev.capacity,
-          isPublished: !ev.isPublished
-        })
-      });
-      if (!res.ok) return showMsg(await res.text(), true);
-      showMsg(ev.isPublished ? "Event unpublished." : "Event published.");
-      loadEvents();
-    }
+            async function register() {
+              const res = await fetch(`${API}/api/auth/register`, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                  fullName: document.getElementById("regName").value,
+                  email: document.getElementById("regEmail").value,
+                  password: document.getElementById("regPassword").value,
+                  roleName: document.getElementById("regRole").value
+                })
+              });
+              if (!res.ok) return showMsg(await res.text(), true);
+              const data = await res.json();
+              saveAuth(data);
+              showMsg("Registered and logged in.");
+            }
 
-    async function deleteEvent(id) {
-      const res = await fetch(`${API}/api/events/${id}`, {
-        method: "DELETE",
-        headers: headers()
-      });
-      if (!res.ok) return showMsg(await res.text(), true);
-      showMsg("Event deleted.");
-      loadEvents();
-    }
+            function saveAuth(data) {
+              token = data.token;
+              role = data.role;
+              localStorage.setItem("token", token);
+              localStorage.setItem("role", role);
+              localStorage.setItem("fullName", data.fullName);
+              syncUI();
+            }
 
-    async function bookEvent(id) {
-      const res = await fetch(`${API}/api/bookings/${id}`, {
-        method: "POST",
-        headers: headers()
-      });
-      if (!res.ok) return showMsg(await res.text(), true);
-      showMsg("Event booked!");
-      loadEvents();
-      loadMyBookings();
-    }
+            function logout() {
+              localStorage.clear();
+              token = "";
+              role = "";
+              syncUI();
+            }
 
-    async function loadEvents() {
-      const res = await fetch(`${API}/api/events`, { headers: headers() });
-      const list = await res.json();
-      const container = document.getElementById("eventsList");
-      container.innerHTML = list.length ? "" : "<p>No events found.</p>";
+            async function createNewEvent() {
+              const res = await fetch(`${API}/api/events`, {
+                method: "POST",
+                headers: headers(),
+                body: JSON.stringify({
+                  title: document.getElementById("evTitle").value,
+                  description: document.getElementById("evDesc").value,
+                  location: document.getElementById("evLocation").value,
+                  eventDate: document.getElementById("evDate").value,
+                  capacity: Number(document.getElementById("evCapacity").value)
+                })
+              });
+              if (!res.ok) return showMsg(await res.text(), true);
+              showMsg("Event created.");
+              loadEvents();
+            }
 
-      list.forEach(ev => {
-        const div = document.createElement("div");
-        div.className = "event-item";
-        const canManage = (role === "Organiser" || role === "SuperAdmin");
-        div.innerHTML = `
-          <strong>${ev.title}</strong>
-          <span class="badge">${ev.isPublished ? "Published" : "Draft"}</span>
-          <p>${ev.description || ""}</p>
-          <small>Location: ${ev.location} | Date: ${new Date(ev.eventDate).toLocaleString()} | Booked: ${ev.bookedCount}/${ev.capacity} | Organiser: ${ev.organiserName}</small>
-          <div style="margin-top:8px; display:flex; gap:8px;">
-            ${ev.isPublished && token ? `<button style="width:auto;" onclick="bookEvent(${ev.id})">Book</button>` : ""}
-            ${canManage ? `<button class="secondary" style="width:auto;" onclick='togglePublish(${JSON.stringify(ev).replace(/'/g, "&#39;")})'>${ev.isPublished ? "Unpublish" : "Publish"}</button>` : ""}
-            ${canManage ? `<button class="danger" style="width:auto;" onclick="deleteEvent(${ev.id})">Delete</button>` : ""}
-          </div>
-        `;
-        container.appendChild(div);
-      });
-    }
+            async function togglePublish(ev) {
+              const res = await fetch(`${API}/api/events/${ev.id}`, {
+                method: "PUT",
+                headers: headers(),
+                body: JSON.stringify({
+                  title: ev.title,
+                  description: ev.description,
+                  location: ev.location,
+                  eventDate: ev.eventDate,
+                  capacity: ev.capacity,
+                  isPublished: !ev.isPublished
+                })
+              });
+              if (!res.ok) return showMsg(await res.text(), true);
+              showMsg(ev.isPublished ? "Event unpublished." : "Event published.");
+              loadEvents();
+            }
 
-    async function loadMyBookings() {
-      const res = await fetch(`${API}/api/bookings/my`, { headers: headers() });
-      if (!res.ok) return;
-      const list = await res.json();
-      const container = document.getElementById("bookingsList");
-      container.innerHTML = list.length ? "" : "<p>No bookings yet.</p>";
-      list.forEach(b => {
-        const div = document.createElement("div");
-        div.className = "booking-item";
-        div.innerHTML = `
-          <strong>${b.eventTitle}</strong> — <span class="badge">${b.status}</span><br/>
-          <small>Event Date: ${new Date(b.eventDate).toLocaleString()} | Booked At: ${new Date(b.bookedAt).toLocaleString()}</small>
-          ${b.status === "Confirmed" ? `<div style="margin-top:6px;"><button class="danger" style="width:auto;" onclick="cancelBooking(${b.id})">Cancel Booking</button></div>` : ""}
-        `;
-        container.appendChild(div);
-      });
-    }
+            async function deleteEvent(id) {
+              const res = await fetch(`${API}/api/events/${id}`, {
+                method: "DELETE",
+                headers: headers()
+              });
+              if (!res.ok) return showMsg(await res.text(), true);
+              showMsg("Event deleted.");
+              loadEvents();
+            }
 
-    async function cancelBooking(id) {
-      const res = await fetch(`${API}/api/bookings/${id}`, {
-        method: "DELETE",
-        headers: headers()
-      });
-      if (!res.ok) return showMsg(await res.text(), true);
-      showMsg("Booking cancelled.");
-      loadEvents();
-      loadMyBookings();
-    }
+            async function bookEvent(id) {
+              const res = await fetch(`${API}/api/bookings/${id}`, {
+                method: "POST",
+                headers: headers()
+              });
+              if (!res.ok) return showMsg(await res.text(), true);
+              showMsg("Event booked!");
+              loadEvents();
+              loadMyBookings();
+            }
 
-    syncUI();
+            async function loadEvents() {
+              const res = await fetch(`${API}/api/events`, { headers: headers() });
+              const list = await res.json();
+              eventsCache = Array.isArray(list) ? list : [];
+              const container = document.getElementById("eventsList");
+              container.innerHTML = eventsCache.length ? "" : "<p>No events found.</p>";
+
+              eventsCache.forEach(ev => {
+                const div = document.createElement("div");
+                div.className = "event-item";
+                const canManage = (role === "Organiser" || role === "SuperAdmin");
+                div.innerHTML = `
+                  <strong>${ev.title}</strong>
+                  <span class="badge">${ev.isPublished ? "Published" : "Draft"}</span>
+                  <p>${ev.description || ""}</p>
+                  <small>Location: ${ev.location} | Date: ${new Date(ev.eventDate).toLocaleString()} | Booked: ${ev.bookedCount}/${ev.capacity} | Organiser: ${ev.organiserName}</small>
+                  <div style="margin-top:8px; display:flex; gap:8px;">
+                    ${ev.isPublished && token ? `<button style="width:auto;" onclick="bookEvent(${ev.id})">Book</button>` : ""}
+                    ${canManage ? `<button class="secondary" style="width:auto;" onclick='togglePublish(${JSON.stringify(ev).replace(/'/g, "&#39;")})'>${ev.isPublished ? "Unpublish" : "Publish"}</button>` : ""}
+                    ${canManage ? `<button class="danger" style="width:auto;" onclick="deleteEvent(${ev.id})">Delete</button>` : ""}
+                  </div>
+                `;
+                container.appendChild(div);
+              });
+              renderReports();
+            }
+
+            async function loadMyBookings() {
+              const res = await fetch(`${API}/api/bookings/my`, { headers: headers() });
+              if (!res.ok) return;
+              const list = await res.json();
+              bookingsCache = Array.isArray(list) ? list : [];
+              const container = document.getElementById("bookingsList");
+              container.innerHTML = bookingsCache.length ? "" : "<p>No bookings yet.</p>";
+              bookingsCache.forEach(b => {
+                const div = document.createElement("div");
+                div.className = "booking-item";
+                div.innerHTML = `
+                  <strong>${b.eventTitle}</strong> — <span class="badge">${b.status}</span><br/>
+                  <small>Event Date: ${new Date(b.eventDate).toLocaleString()} | Booked At: ${new Date(b.bookedAt).toLocaleString()}</small>
+                  ${b.status === "Confirmed" ? `<div style="margin-top:6px;"><button class="danger" style="width:auto;" onclick="cancelBooking(${b.id})">Cancel Booking</button></div>` : ""}
+                `;
+                container.appendChild(div);
+              });
+              renderReports();
+            }
+
+            async function cancelBooking(id) {
+              const res = await fetch(`${API}/api/bookings/${id}`, {
+                method: "DELETE",
+                headers: headers()
+              });
+              if (!res.ok) return showMsg(await res.text(), true);
+              showMsg("Booking cancelled.");
+              loadEvents();
+              loadMyBookings();
+            }
+
+            syncUI();
     </script>
 </body>
 </html>
