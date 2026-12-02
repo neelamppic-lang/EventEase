@@ -1,0 +1,67 @@
+@EventEase.API_HostAddress = http://localhost:5019
+
+### 1. Register Organiser
+POST {{EventEase.API_HostAddress}}/api/auth/register
+Content-Type: application/json
+
+{
+  "fullName": "Test Organiser",
+  "email": "organiser@test.com",
+  "password": "Password@123",
+  "roleName": "Organiser"
+}
+
+### 2. Login Organiser (yahan se "token" copy karein)
+POST {{EventEase.API_HostAddress}}/api/auth/login
+Content-Type: application/json
+
+{
+  "email": "organiser@test.com",
+  "password": "Password@123"
+}
+
+### 3. Create Event (PASTE_TOKEN_HERE ko upar wale login token se badlein)
+POST {{EventEase.API_HostAddress}}/api/events
+Content-Type: application/json
+Authorization: Bearer PASTE_TOKEN_HERE
+
+{
+  "title": "Tech Meetup 2026",
+  "description": "Developer event",
+  "location": "Bengaluru",
+  "eventDate": "2026-12-20T10:00:00Z",
+  "capacity": 50
+}
+
+### 4. Publish Event (id 1 ke liye)
+PUT {{EventEase.API_HostAddress}}/api/events/1
+Content-Type: application/json
+Authorization: Bearer PASTE_TOKEN_HERE
+
+{
+  "title": "Tech Meetup 2026",
+  "description": "Developer event",
+  "location": "Bengaluru",
+  "eventDate": "2026-12-20T10:00:00Z",
+  "capacity": 50,
+  "isPublished": true
+}
+
+### 5. Register Participant
+POST {{EventEase.API_HostAddress}}/api/auth/register
+Content-Type: application/json
+
+{
+  "fullName": "Test User",
+  "email": "user@test.com",
+  "password": "Password@123",
+  "roleName": "Participant"
+}
+
+### 6. Book Event 1 (PARTICIPANT_TOKEN_HERE ko participant login token se badlein)
+POST {{EventEase.API_HostAddress}}/api/bookings/1
+Authorization: Bearer PARTICIPANT_TOKEN_HERE
+
+### 7. View My Bookings
+GET {{EventEase.API_HostAddress}}/api/bookings/my
+Authorization: Bearer PARTICIPANT_TOKEN_HERE
